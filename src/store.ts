@@ -38,6 +38,56 @@ export interface MemorySearchResult {
 export interface StoreConfig {
   dbPath: string;
   vectorDim: number;
+  backend?: 'auto' | 'lancedb' | 'fallback';
+}
+
+export interface MetadataPatch {
+  [key: string]: unknown;
+}
+
+// ============================================================================
+// Store Factory
+// ============================================================================
+
+export async function createStore(
+  config: StoreConfig
+): Promise<{ instance: MemoryStore | FallbackMemoryStore; backend: string }> {
+  const backend = config.backend || 'auto';
+
+  // 强制使用 fallback
+  if (backend === 'fallback') {
+    const { FallbackMemoryStore } = await import('./store-fallback.js');
+    return { instance: new FallbackMemoryStore(config), backend: 'fallback' };
+  }
+
+  // 强制使用 LanceDB
+  if (backend === 'lancedb') {
+    return { instance: new MemoryStore(config), backend: 'lancedb' };
+  }
+
+  // auto 模式：检测并自动选择
+  try {
+    const { CpuDetector } = await import('./cpu-detect.js');
+    const detector = new CpuDetector();
+    const features = detector.detect();
+
+    if (features.supported) {
+      return { instance: new MemoryStore(config), backend: 'lancedb' };
+    } else {
+      console.warn(`[memory-lancedb-pro] ${features.reason}, using fallback storage`);
+      const { FallbackMemoryStore } = await import('./store-fallback.js');
+      return { instance: new FallbackMemoryStore(config), backend: 'fallback' };
+    }
+  } catch (err) {
+    // 检测失败，尝试 LanceDB，失败则 fallback
+    try {
+      return { instance: new MemoryStore(config), backend: 'lancedb' };
+    } catch (lancedbErr) {
+      console.warn('[memory-lancedb-pro] LanceDB init failed, using fallback:', lancedbErr);
+      const { FallbackMemoryStore } = await import('./store-fallback.js');
+      return { instance: new FallbackMemoryStore(config), backend: 'fallback' };
+    }
+  }
 }
 
 export interface MetadataPatch {

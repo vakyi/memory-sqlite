@@ -68,6 +68,12 @@
       "dbPath": {
         "type": "string"
       },
+      "backend": {
+        "type": "string",
+        "enum": ["auto", "lancedb", "fallback"],
+        "default": "auto",
+        "description": "Storage backend: auto (try LanceDB, fallback on error), lancedb (force LanceDB), fallback (force JSON file storage)"
+      },
       "enableManagementTools": {
         "type": "boolean",
         "default": false,
@@ -568,6 +574,11 @@
       "label": "Database Path",
       "placeholder": "~/.openclaw/memory/lancedb-pro",
       "help": "Directory path for the LanceDB database files",
+      "advanced": true
+    },
+    "backend": {
+      "label": "Storage Backend",
+      "help": "Storage backend: auto (try LanceDB, fallback on CPU incompatibility), lancedb (force LanceDB), fallback (force JSON file storage)",
       "advanced": true
     },
     "smartExtraction": {

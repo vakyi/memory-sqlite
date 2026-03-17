@@ -13,9 +13,9 @@ import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 
-// Import core components
-import { MemoryStore, validateStoragePath } from "./src/store.js";
-import { createEmbedder, getVectorDimensions } from "./src/embedder.js";
+    // Import core components
+    import { createStore, validateStoragePath } from "./src/store.js";
+    import { createEmbedder, getVectorDimensions } from "./src/embedder.js";
 import { createRetriever, DEFAULT_RETRIEVAL_CONFIG } from "./src/retriever.js";
 import { createScopeManager, resolveScopeFilter, isSystemBypassId, parseAgentIdFromSessionKey } from "./src/scopes.js";
 import { createMigrator } from "./src/migrate.js";
@@ -75,6 +75,7 @@ interface PluginConfig {
     chunking?: boolean;
   };
   dbPath?: string;
+  backend?: "auto" | "lancedb" | "fallback";
   autoCapture?: boolean;
   autoRecall?: boolean;
   autoRecallMinLength?: number;
@@ -1612,6 +1613,10 @@ const memoryLanceDBProPlugin = {
 
     const resolvedDbPath = api.resolvePath(config.dbPath || getDefaultDbPath());
 
+    // 支持通过环境变量覆盖 backend
+    const backendOverride = process.env.MEMORY_STORAGE_BACKEND as 'auto' | 'lancedb' | 'fallback' | undefined;
+    const resolvedBackend = backendOverride || config.backend || 'auto';
+
     // Pre-flight: validate storage path (symlink resolution, mkdir, write check).
     // Runs synchronously and logs warnings; does NOT block gateway startup.
     try {
@@ -1629,7 +1634,12 @@ const memoryLanceDBProPlugin = {
     );
 
     // Initialize core components
-    const store = new MemoryStore({ dbPath: resolvedDbPath, vectorDim });
+    const { instance: store, backend: storageBackend } = await createStore({
+      dbPath: resolvedDbPath,
+      vectorDim,
+      backend: resolvedBackend
+    });
+    api.logger.info(`[memory-lancedb-pro] Storage backend: ${storageBackend}`);
     const embedder = createEmbedder({
       provider: "openai-compatible",
       apiKey: config.embedding.apiKey,
