@@ -29,3 +29,6 @@ test-sqlite-*
 
 # Build artifacts
 build/
+
+# Backups
+*.bak
