@@ -38,7 +38,7 @@ export interface MemorySearchResult {
 export interface StoreConfig {
   dbPath: string;
   vectorDim: number;
-  backend?: 'auto' | 'lancedb' | 'fallback';
+  backend?: 'auto' | 'lancedb' | 'sqlite' | 'fallback';
 }
 
 export interface MetadataPatch {
@@ -51,8 +51,14 @@ export interface MetadataPatch {
 
 export async function createStore(
   config: StoreConfig
-): Promise<{ instance: MemoryStore | FallbackMemoryStore; backend: string }> {
+): Promise<{ instance: MemoryStore | SQLiteVectorStore | FallbackMemoryStore; backend: string }> {
   const backend = config.backend || 'auto';
+
+  // 强制使用 sqlite
+  if (backend === 'sqlite') {
+    const { SQLiteVectorStore } = await import('./store-sqlite.js');
+    return { instance: new SQLiteVectorStore(config), backend: 'sqlite' };
+  }
 
   // 强制使用 fallback
   if (backend === 'fallback') {
@@ -65,28 +71,27 @@ export async function createStore(
     return { instance: new MemoryStore(config), backend: 'lancedb' };
   }
 
-  // auto 模式：检测并自动选择
+  // auto 模式：按优先级尝试
   try {
+    // 1. 首选 LanceDB（性能最佳，如果 CPU 支持）
     const { CpuDetector } = await import('./cpu-detect.js');
     const detector = new CpuDetector();
-    const features = detector.detect();
+    if (detector.detect().supported) {
+      return { instance: new MemoryStore(config), backend: 'lancedb' };
+    }
+  } catch {
+    // ignore
+  }
 
-    if (features.supported) {
-      return { instance: new MemoryStore(config), backend: 'lancedb' };
-    } else {
-      console.warn(`[memory-lancedb-pro] ${features.reason}, using fallback storage`);
-      const { FallbackMemoryStore } = await import('./store-fallback.js');
-      return { instance: new FallbackMemoryStore(config), backend: 'fallback' };
-    }
-  } catch (err) {
-    // 检测失败，尝试 LanceDB，失败则 fallback
-    try {
-      return { instance: new MemoryStore(config), backend: 'lancedb' };
-    } catch (lancedbErr) {
-      console.warn('[memory-lancedb-pro] LanceDB init failed, using fallback:', lancedbErr);
-      const { FallbackMemoryStore } = await import('./store-fallback.js');
-      return { instance: new FallbackMemoryStore(config), backend: 'fallback' };
-    }
+  try {
+    // 2. 降级到 SQLite（无 CPU 依赖，兼容性好）
+    const { SQLiteVectorStore } = await import('./store-sqlite.js');
+    return { instance: new SQLiteVectorStore(config), backend: 'sqlite' };
+  } catch (sqliteErr) {
+    // 3. 最后降级到 Fallback
+    console.warn('[memory-lancedb-pro] LanceDB and SQLite unavailable, using fallback:', sqliteErr);
+    const { FallbackMemoryStore } = await import('./store-fallback.js');
+    return { instance: new FallbackMemoryStore(config), backend: 'fallback' };
   }
 }
 

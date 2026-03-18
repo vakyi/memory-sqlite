@@ -1,16 +1,30 @@
 <div align="center">
 
-# 🧠 memory-lancedb-pro · 🦞OpenClaw Plugin
+# 🧠 memory-sqlite · 🦞OpenClaw Plugin
 
 **[OpenClaw](https://github.com/openclaw/openclaw) 智能体的 AI 记忆助理**
 
 *让你的 AI 智能体拥有真正的记忆力——跨会话、跨智能体、跨时间。*
 
-基于 LanceDB 的 OpenClaw 长期记忆插件，自动存储偏好、决策和项目上下文，在后续会话中自动回忆。
+---
+
+> **⚠️ Fork 说明**
+>
+> 本项目是从 [CortexReach/memory-lancedb-pro](https://github.com/CortexReach/memory-lancedb-pro) fork 而来，旨在解决**旧 CPU 兼容性问题**。
+>
+> **插件 ID：** `memory-pro`（原 `memory-lancedb-pro`）
+>
+> **主要变更：**
+> - **LanceDB → SQLite + Fallback**：添加 [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) 和 JSONL fallback 以支持更广泛的 CPU
+> - **自动后端选择**：自动选择 LanceDB（如果支持）→ SQLite → Fallback
+>
+> **上游项目**：[CortexReach/memory-lancedb-pro](https://github.com/CortexReach/memory-lancedb-pro) | **原作者**：[win4r](https://github.com/win4r)
+>
+> **为什么 fork？** LanceDB 需要 AVX2 CPU 指令集，而旧款 CPU（pre-Haswell，约 2013 年前）不支持。本项目让插件能在老硬件上正常运行。
+
+---
 
 [![OpenClaw Plugin](https://img.shields.io/badge/OpenClaw-Plugin-blue)](https://github.com/openclaw/openclaw)
-[![npm version](https://img.shields.io/npm/v/memory-lancedb-pro)](https://www.npmjs.com/package/memory-lancedb-pro)
-[![LanceDB](https://img.shields.io/badge/LanceDB-Vectorstore-orange)](https://lancedb.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 [English](README.md) | **简体中文**
@@ -62,40 +76,63 @@
 
 ## 快速开始
 
-### 方式 A：一键安装脚本（推荐）
+### 安装
 
-社区维护的 **[安装脚本](https://github.com/CortexReach/toolbox/tree/main/memory-lancedb-pro-setup)** 一条命令搞定安装、升级和修复：
+本 fork 未发布到 npm。通过 git clone 安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/CortexReach/toolbox/main/memory-lancedb-pro-setup/setup-memory.sh -o setup-memory.sh
-bash setup-memory.sh
+# 克隆 fork 项目
+git clone https://github.com/vakyi/memory-sqlite.git ~/.openclaw/plugins/memory-sqlite
+
+# 安装依赖
+cd ~/.openclaw/plugins/memory-sqlite
+pnpm install
 ```
 
-> 脚本覆盖的完整场景和其他社区工具，详见下方 [生态工具](#生态工具)。
+**SQLite 二进制设置：**
 
-### 方式 B：手动安装
+SQLite 后端需要带有原生绑定的 `better-sqlite3`。安装过程会自动执行 `postinstall` 钩子：
 
-**通过 OpenClaw CLI（推荐）：**
+1. **首先**，尝试下载你平台的预编译二进制（最快）
+2. **然后**，如果下载失败则回退到从源码编译
+
+手动安装（如需要）：
+
 ```bash
-openclaw plugins install memory-lancedb-pro@beta
+# 下载预编译二进制（推荐）
+npm run fetch-sqlite
+
+# 或从源码重新构建（需要 Python + 构建工具）
+npm rebuild better-sqlite3
+
+# 强制重新下载（即使二进制已存在）
+FORCE_DOWNLOAD=1 npm run fetch-sqlite
 ```
 
-**或通过 npm：**
-```bash
-npm i memory-lancedb-pro@beta
-```
-> 如果用 npm 安装，你还需要在 `openclaw.json` 的 `plugins.load.paths` 中添加插件安装目录的 **绝对路径**。这是最常见的安装问题。
+**支持的平台：**
+
+| 操作系统 | 架构 | 状态 |
+|----------|------|------|
+| Windows | x64, arm64 | ✅ 有预编译版本 |
+| macOS | x64, arm64 (Apple Silicon) | ✅ 有预编译版本 |
+| Linux | x64, arm64 | ✅ 有预编译版本 |
+
+**从源码编译的要求：**
+- Windows: Visual Studio Build Tools + Python
+- macOS: Xcode Command Line Tools
+- Linux: gcc, g++, make, python
 
 在 `openclaw.json` 中添加配置：
 
 ```json
 {
   "plugins": {
-    "slots": { "memory": "memory-lancedb-pro" },
+    "slots": { "memory": "memory-pro" },
     "entries": {
-      "memory-lancedb-pro": {
+      "memory-pro": {
         "enabled": true,
         "config": {
+          "backend": "sqlite",
           "embedding": {
             "provider": "openai-compatible",
             "apiKey": "${OPENAI_API_KEY}",
@@ -114,6 +151,15 @@ npm i memory-lancedb-pro@beta
 }
 ```
 
+**存储后端选项：**
+
+| 后端 | 说明 |
+|------|------|
+| `"auto"`（默认） | LanceDB（如果 CPU 支持 AVX2）→ SQLite → Fallback JSONL |
+| `"lancedb"` | 强制使用 LanceDB（需要 AVX2，性能最佳） |
+| `"sqlite"` | 强制使用 SQLite + FTS5（无 CPU 要求，性能良好） |
+| `"fallback"` | 强制使用内存 Map + JSONL 文件存储（最大兼容性） |
+
 **为什么用这些默认值？**
 - `autoCapture` + `smartExtraction` → 智能体自动从每次对话中学习
 - `autoRecall` → 相关记忆在每次回复前自动注入
@@ -125,12 +171,12 @@ npm i memory-lancedb-pro@beta
 ```bash
 openclaw config validate
 openclaw gateway restart
-openclaw logs --follow --plain | grep "memory-lancedb-pro"
+openclaw logs --follow --plain | grep "memory-pro"
 ```
 
 你应该能看到：
-- `memory-lancedb-pro: smart extraction enabled`
-- `memory-lancedb-pro@...: plugin registered`
+- `memory-pro: smart extraction enabled`
+- `memory-pro@...: plugin registered`
 
 完成！你的智能体现在拥有长期记忆了。
 
@@ -140,8 +186,8 @@ openclaw logs --follow --plain | grep "memory-lancedb-pro"
 **已在使用 OpenClaw？**
 
 1. 在 `plugins.load.paths` 中添加插件的 **绝对路径**
-2. 绑定记忆插槽：`plugins.slots.memory = "memory-lancedb-pro"`
-3. 验证：`openclaw plugins info memory-lancedb-pro && openclaw memory-pro stats`
+2. 绑定记忆插槽：`plugins.slots.memory = "memory-pro"`
+3. 验证：`openclaw plugins info memory-pro && openclaw memory-pro stats`
 
 **从 v1.1.0 之前的版本升级？**
 
@@ -188,59 +234,7 @@ Requirements:
 
 ---
 
-## 生态工具
-
-memory-lancedb-pro 是核心插件。社区围绕它构建了配套工具，让安装和日常使用更加顺畅：
-
-### 安装脚本——一键安装、升级和修复
-
-> **[CortexReach/toolbox/memory-lancedb-pro-setup](https://github.com/CortexReach/toolbox/tree/main/memory-lancedb-pro-setup)**
-
-不只是简单的安装器——脚本能智能处理各种常见场景：
-
-| 你的情况 | 脚本会做什么 |
-|---|---|
-| 从未安装 | 全新下载 → 安装依赖 → 选择配置 → 写入 openclaw.json → 重启 |
-| 通过 `git clone` 安装，卡在旧版本 | 自动 `git fetch` + `checkout` 到最新 → 重装依赖 → 验证 |
-| 配置中有无效字段 | 自动检测并通过 schema 过滤移除不支持的字段 |
-| 通过 `npm` 安装 | 跳过 git 更新，提醒你自行运行 `npm update` |
-| `openclaw` CLI 因无效配置崩溃 | 降级方案：直接从 `openclaw.json` 文件读取工作目录路径 |
-| `extensions/` 而非 `plugins/` | 从配置或文件系统自动检测插件位置 |
-| 已是最新版 | 仅执行健康检查，不做改动 |
-
-```bash
-bash setup-memory.sh                    # 安装或升级
-bash setup-memory.sh --dry-run          # 仅预览
-bash setup-memory.sh --beta             # 包含预发布版本
-bash setup-memory.sh --uninstall        # 还原配置并移除插件
-```
-
-内置 Provider 预设：**Jina / DashScope / SiliconFlow / OpenAI / Ollama**，或自带任意 OpenAI 兼容 API。完整用法（含 `--ref`、`--selfcheck-only` 等）详见 [安装脚本 README](https://github.com/CortexReach/toolbox/tree/main/memory-lancedb-pro-setup)。
-
-### Claude Code / OpenClaw Skill——AI 引导式配置
-
-> **[CortexReach/memory-lancedb-pro-skill](https://github.com/CortexReach/memory-lancedb-pro-skill)**
-
-安装这个 Skill，你的 AI 智能体（Claude Code 或 OpenClaw）就能深度掌握 memory-lancedb-pro 的所有功能。只需说 **"help me enable the best config"** 即可获得：
-
-- **7 步引导式配置流程**，提供 4 套部署方案：
-  - 满血版（Jina + OpenAI）/ 省钱版（免费 SiliconFlow 重排序）/ 简约版（仅 OpenAI）/ 全本地版（Ollama，零 API 成本）
-- **全部 9 个 MCP 工具** 的正确用法：`memory_recall`、`memory_store`、`memory_forget`、`memory_update`、`memory_stats`、`memory_list`、`self_improvement_log`、`self_improvement_extract_skill`、`self_improvement_review` *（完整工具集需要设置 `enableManagementTools: true`——默认快速配置仅暴露 4 个核心工具）*
-- **常见坑规避**：workspace 插件启用、`autoRecall` 默认 false、jiti 缓存、环境变量、作用域隔离等
-
-**Claude Code 安装：**
-```bash
-git clone https://github.com/CortexReach/memory-lancedb-pro-skill.git ~/.claude/skills/memory-lancedb-pro
-```
-
-**OpenClaw 安装：**
-```bash
-git clone https://github.com/CortexReach/memory-lancedb-pro-skill.git ~/.openclaw/workspace/skills/memory-lancedb-pro-skill
-```
-
----
-
-## 视频教程
+## 架构
 
 > 完整演示：安装、配置、混合检索内部原理。
 
@@ -587,7 +581,7 @@ OAuth 登录流程：
 1. 运行 `openclaw memory-pro auth login`
 2. 如果省略 `--provider` 且当前终端可交互，CLI 会先显示 OAuth provider 选择器
 3. 命令会打印授权 URL，并在未指定 `--no-browser` 时自动打开浏览器
-4. 回调成功后，命令会保存 plugin OAuth 文件（默认：`~/.openclaw/.memory-lancedb-pro/oauth.json`）、为 logout 快照原来的 `api-key` 模式 `llm` 配置，并把插件 `llm` 配置切换为 OAuth 字段（`auth`、`oauthProvider`、`model`、`oauthPath`）
+4. 回调成功后，命令会保存 plugin OAuth 文件（默认：`~/.openclaw/.memory-pro/oauth.json`）、为 logout 快照原来的 `api-key` 模式 `llm` 配置，并把插件 `llm` 配置切换为 OAuth 字段（`auth`、`oauthProvider`、`model`、`oauthPath`）
 5. `openclaw memory-pro auth logout` 会删除这份 OAuth 文件，并在存在快照时恢复之前的 `api-key` 模式 `llm` 配置
 
 ---
@@ -601,7 +595,7 @@ OAuth 登录流程：
 
 **方案 A（最安全）：** 暂时关闭自动回忆：
 ```json
-{ "plugins": { "entries": { "memory-lancedb-pro": { "config": { "autoRecall": false } } } } }
+{ "plugins": { "entries": { "memory-pro": { "config": { "autoRecall": false } } } } }
 ```
 
 **方案 B（推荐）：** 保留回忆，在智能体系统提示词中添加：
@@ -660,7 +654,7 @@ OAuth 登录流程：
 任何工具调用失败时，必须先用 memory_recall 搜索相关关键词，再重试。
 
 ## 规则 4 — 确认目标代码库
-修改前确认你操作的是 memory-lancedb-pro 还是内置 memory-lancedb。
+修改前确认你操作的是 memory-pro 还是内置 memory-lancedb。
 
 ## 规则 5 — 修改插件代码后清除 jiti 缓存
 修改 plugins/ 下的 .ts 文件后，必须先执行 rm -rf /tmp/jiti/ 再重启 openclaw gateway。
@@ -697,6 +691,38 @@ v1.1.0 常用 `metadata` 字段：`l0_abstract`、`l1_overview`、`l2_content`�
 
 在 LanceDB 0.26+ 上，某些数值列可能以 `BigInt` 形式返回。升级到 **memory-lancedb-pro >= 1.0.14**——插件现在会在运算前使用 `Number(...)` 进行类型转换。
 
+### SQLite / better-sqlite3 问题
+
+**问题：** `Cannot find module 'better-sqlite3'` 或原生绑定加载失败
+
+**解决方案：**
+1. 运行 `npm run fetch-sqlite` 下载预编译二进制
+2. 或 `npm rebuild better-sqlite3` 从源码构建
+3. 或设置 `backend: "fallback"` 使用 JSONL 存储
+
+**问题：** Windows 上构建失败，提示 Python/g++ 错误
+
+**解决方案：** 安装 Visual Studio Build Tools（含 C++ 支持），然后：
+```bash
+npm config set msvs_version 2019
+npm rebuild better-sqlite3
+```
+
+**问题：** macOS 上构建失败
+
+**解决方案：** 安装 Xcode Command Line Tools：
+```bash
+xcode-select --install
+npm rebuild better-sqlite3
+```
+
+**问题：** 下载脚本失败，返回 404
+
+**解决方案：** 你的平台/架构可能没有预编译版本，请从源码构建：
+```bash
+npm rebuild better-sqlite3
+```
+
 </details>
 
 ---
@@ -705,24 +731,19 @@ v1.1.0 常用 `metadata` 字段：`l0_abstract`、`l1_overview`、`l2_content`�
 
 | 文档 | 说明 |
 | --- | --- |
-| [OpenClaw 集成手册](docs/openclaw-integration-playbook.md) | 部署模式、验证、回归矩阵 |
-| [记忆架构分析](docs/memory_architecture_analysis.md) | 完整架构深度解析 |
-| [CHANGELOG v1.1.0](docs/CHANGELOG-v1.1.0.md) | v1.1.0 行为变更和升级说明 |
-| [长上下文分块](docs/long-context-chunking.md) | 长文档分块策略 |
+| [上游: OpenClaw 集成手册](https://github.com/CortexReach/memory-lancedb-pro/blob/main/docs/openclaw-integration-playbook.md) | 部署模式、验证、回归矩阵 |
+| [上游: 记忆架构分析](https://github.com/CortexReach/memory-lancedb-pro/blob/main/docs/memory_architecture_analysis.md) | 完整架构深度解析 |
+| [上游: CHANGELOG v1.1.0](https://github.com/CortexReach/memory-lancedb-pro/blob/main/docs/CHANGELOG-v1.1.0.md) | v1.1.0 行为变更和升级说明 |
+| [上游: 长上下文分块](https://github.com/CortexReach/memory-lancedb-pro/blob/main/docs/long-context-chunking.md) | 长文档分块策略 |
 
 ---
 
-## Beta：智能记忆 v1.1.0
+## 关于此 Fork
 
-> 状态：Beta——通过 `npm i memory-lancedb-pro@beta` 安装。使用 `latest` 的稳定版用户不受影响。
+**仓库地址：** [vakyi/memory-sqlite](https://github.com/vakyi/memory-sqlite)
+**上游项目：** [CortexReach/memory-lancedb-pro](https://github.com/CortexReach/memory-lancedb-pro)
 
-| 功能 | 说明 |
-|------|------|
-| **智能提取** | LLM 驱动的 6 类提取，支持 L0/L1/L2 元数据。禁用时回退到正则模式。 |
-| **生命周期评分** | Weibull 衰减集成到检索中——高频和高重要性记忆排名更高。 |
-| **层级管理** | 三级系统（核心 → 工作 → 外围），自动晋升/降级。 |
-
-反馈：[GitHub Issues](https://github.com/CortexReach/memory-lancedb-pro/issues) · 回退：`npm i memory-lancedb-pro@latest`
+此 fork 添加了 SQLite 和 Fallback JSONL 存储后端，以兼容不支持 AVX2 的旧 CPU。除存储后端外，其他功能与上游项目完全相同。
 
 ---
 
@@ -730,44 +751,13 @@ v1.1.0 常用 `metadata` 字段：`l0_abstract`、`l1_overview`、`l2_content`�
 
 | 包 | 用途 |
 | --- | --- |
-| `@lancedb/lancedb` ≥0.26.2 | 向量数据库（ANN + FTS） |
+| `better-sqlite3` ≥9.0.0 | 主存储（SQLite + FTS5 全文搜索） |
+| `@lancedb/lancedb` ≥0.26.2 | 可选：LanceDB 后端（需要 AVX2 CPU） |
 | `openai` ≥6.21.0 | OpenAI 兼容 Embedding API 客户端 |
 | `@sinclair/typebox` 0.34.48 | JSON Schema 类型定义 |
 
 ---
 
-## 贡献者
-
-<p>
-<a href="https://github.com/win4r"><img src="https://avatars.githubusercontent.com/u/42172631?v=4" width="48" height="48" alt="@win4r" /></a>
-<a href="https://github.com/kctony"><img src="https://avatars.githubusercontent.com/u/1731141?v=4" width="48" height="48" alt="@kctony" /></a>
-<a href="https://github.com/Akatsuki-Ryu"><img src="https://avatars.githubusercontent.com/u/8062209?v=4" width="48" height="48" alt="@Akatsuki-Ryu" /></a>
-<a href="https://github.com/JasonSuz"><img src="https://avatars.githubusercontent.com/u/612256?v=4" width="48" height="48" alt="@JasonSuz" /></a>
-<a href="https://github.com/Minidoracat"><img src="https://avatars.githubusercontent.com/u/11269639?v=4" width="48" height="48" alt="@Minidoracat" /></a>
-<a href="https://github.com/furedericca-lab"><img src="https://avatars.githubusercontent.com/u/263020793?v=4" width="48" height="48" alt="@furedericca-lab" /></a>
-<a href="https://github.com/joe2643"><img src="https://avatars.githubusercontent.com/u/19421931?v=4" width="48" height="48" alt="@joe2643" /></a>
-<a href="https://github.com/AliceLJY"><img src="https://avatars.githubusercontent.com/u/136287420?v=4" width="48" height="48" alt="@AliceLJY" /></a>
-<a href="https://github.com/chenjiyong"><img src="https://avatars.githubusercontent.com/u/8199522?v=4" width="48" height="48" alt="@chenjiyong" /></a>
-</p>
-
-完整列表：[Contributors](https://github.com/CortexReach/memory-lancedb-pro/graphs/contributors)
-
-## Star 趋势
-
-<a href="https://star-history.com/#CortexReach/memory-lancedb-pro&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=CortexReach/memory-lancedb-pro&type=Date&theme=dark&transparent=true" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=CortexReach/memory-lancedb-pro&type=Date&transparent=true" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=CortexReach/memory-lancedb-pro&type=Date&transparent=true" />
-  </picture>
-</a>
-
 ## 许可证
 
 MIT
-
----
-
-## 我的微信
-
-<img src="https://github.com/win4r/AISuperDomain/assets/42172631/7568cf78-c8ba-4182-aa96-d524d903f2bc" width="214.8" height="291">

@@ -28,8 +28,10 @@
     "@lancedb/lancedb": "^0.26.2",
     "@sinclair/typebox": "0.34.48",
     "apache-arrow": "18.1.0",
+    "better-sqlite3": "^12.8.0",
     "json5": "^2.2.3",
-    "openai": "^6.21.0"
+    "openai": "^6.21.0",
+    "sqlite-vec": "^0.1.7"
   },
   "openclaw": {
     "extensions": [
@@ -41,12 +43,16 @@
     "test:cpu": "node --test test/cpu-detect.test.mjs",
     "test:fallback": "node --test test/store-fallback.test.mjs",
     "test:fallback-integration": "node --test test/fallback-integration.test.mjs",
+    "test:sqlite": "node --test test/store-sqlite.test.mjs",
     "test:openclaw-host": "node test/openclaw-host-functional.mjs",
-    "version": "node scripts/sync-plugin-version.mjs openclaw.plugin.json package.json && git add openclaw.plugin.json"
+    "version": "node scripts/sync-plugin-version.mjs openclaw.plugin.json package.json && git add openclaw.plugin.json",
+    "fetch-sqlite": "node scripts/fetch-sqlite-binary.mjs",
+    "postinstall": "node scripts/fetch-sqlite-binary.mjs || npm rebuild better-sqlite3 || true"
   },
   "devDependencies": {
     "commander": "^14.0.0",
     "jiti": "^2.6.0",
+    "tar": "^7.4.3",
     "typescript": "^5.9.3"
   }
 }

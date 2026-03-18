@@ -1,16 +1,30 @@
 <div align="center">
 
-# 🧠 memory-lancedb-pro · 🦞OpenClaw Plugin
+# 🧠 memory-sqlite · 🦞OpenClaw Plugin
 
 **AI Memory Assistant for [OpenClaw](https://github.com/openclaw/openclaw) Agents**
 
 *Give your AI agent a brain that actually remembers — across sessions, across agents, across time.*
 
-A LanceDB-backed OpenClaw memory plugin that stores preferences, decisions, and project context, then auto-recalls them in future sessions.
+---
+
+> **⚠️ Fork Notice**
+>
+> This is a fork of [CortexReach/memory-lancedb-pro](https://github.com/CortexReach/memory-lancedb-pro), modified to solve **old CPU compatibility issues**.
+>
+> **Plugin ID:** `memory-pro` (was `memory-lancedb-pro`)
+>
+> **Key Changes:**
+> - **LanceDB → SQLite + Fallback**: Added [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) and JSONL fallback for broader CPU compatibility
+> - **Auto Backend Selection**: Automatically chooses LanceDB (if supported) → SQLite → Fallback
+>
+> **Upstream**: [CortexReach/memory-lancedb-pro](https://github.com/CortexReach/memory-lancedb-pro) | **Original Author**: [win4r](https://github.com/win4r)
+>
+> **Why this fork?** LanceDB requires AVX2 CPU instructions, which are not available on older CPUs (pre-Haswell, ~2013). This fork enables the plugin to work on legacy hardware.
+
+---
 
 [![OpenClaw Plugin](https://img.shields.io/badge/OpenClaw-Plugin-blue)](https://github.com/openclaw/openclaw)
-[![npm version](https://img.shields.io/npm/v/memory-lancedb-pro)](https://www.npmjs.com/package/memory-lancedb-pro)
-[![LanceDB](https://img.shields.io/badge/LanceDB-Vectorstore-orange)](https://lancedb.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 **English** | [简体中文](README_CN.md)
@@ -62,40 +76,63 @@ That's the difference an **AI Memory Assistant** makes — it learns your style,
 
 ## Quick Start
 
-### Option A: One-Click Install Script (Recommended)
+### Installation
 
-The community-maintained **[setup script](https://github.com/CortexReach/toolbox/tree/main/memory-lancedb-pro-setup)** handles install, upgrade, and repair in one command:
+This fork is not published to npm. Install via git clone:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/CortexReach/toolbox/main/memory-lancedb-pro-setup/setup-memory.sh -o setup-memory.sh
-bash setup-memory.sh
+# Clone the fork
+git clone https://github.com/vakyi/memory-sqlite.git ~/.openclaw/plugins/memory-sqlite
+
+# Install dependencies
+cd ~/.openclaw/plugins/memory-sqlite
+pnpm install
 ```
 
-> See [Ecosystem](#ecosystem) below for the full list of scenarios the script covers and other community tools.
+**SQLite Binary Setup:**
 
-### Option B: Manual Install
+The SQLite backend requires `better-sqlite3` with native bindings. The installation process includes an automatic `postinstall` hook that will:
 
-**Via OpenClaw CLI (recommended):**
+1. **First**, try to download a precompiled binary for your platform (fastest)
+2. **Then**, fall back to building from source if download fails
+
+Manual installation if needed:
+
 ```bash
-openclaw plugins install memory-lancedb-pro@beta
+# Download precompiled binary (recommended)
+npm run fetch-sqlite
+
+# Or rebuild from source (requires Python + build tools)
+npm rebuild better-sqlite3
+
+# Force re-download even if binary exists
+FORCE_DOWNLOAD=1 npm run fetch-sqlite
 ```
 
-**Or via npm:**
-```bash
-npm i memory-lancedb-pro@beta
-```
-> If using npm, you will also need to add the plugin's install directory as an **absolute** path in `plugins.load.paths` in your `openclaw.json`. This is the most common setup issue.
+**Supported Platforms:**
+
+| OS | Architecture | Status |
+|----|-------------|--------|
+| Windows | x64, arm64 | ✅ Prebuilt available |
+| macOS | x64, arm64 (Apple Silicon) | ✅ Prebuilt available |
+| Linux | x64, arm64 | ✅ Prebuilt available |
+
+**Source Build Requirements:**
+- Windows: Visual Studio Build Tools + Python
+- macOS: Xcode Command Line Tools
+- Linux: gcc, g++, make, python
 
 Add to your `openclaw.json`:
 
 ```json
 {
   "plugins": {
-    "slots": { "memory": "memory-lancedb-pro" },
+    "slots": { "memory": "memory-pro" },
     "entries": {
-      "memory-lancedb-pro": {
+      "memory-pro": {
         "enabled": true,
         "config": {
+          "backend": "sqlite",
           "embedding": {
             "provider": "openai-compatible",
             "apiKey": "${OPENAI_API_KEY}",
@@ -114,6 +151,15 @@ Add to your `openclaw.json`:
 }
 ```
 
+**Storage Backend Options:**
+
+| Backend | Description |
+|---------|-------------|
+| `"auto"` (default) | LanceDB (if CPU supports AVX2) → SQLite → Fallback JSONL |
+| `"lancedb"` | Force LanceDB (requires AVX2, best performance) |
+| `"sqlite"` | Force SQLite with FTS5 (no CPU requirement, good performance) |
+| `"fallback"` | Force in-memory Map + JSONL file storage (maximum compatibility) |
+
 **Why these defaults?**
 - `autoCapture` + `smartExtraction` → your agent learns from every conversation automatically
 - `autoRecall` → relevant memories are injected before each reply
@@ -125,12 +171,12 @@ Validate & restart:
 ```bash
 openclaw config validate
 openclaw gateway restart
-openclaw logs --follow --plain | grep "memory-lancedb-pro"
+openclaw logs --follow --plain | grep "memory-pro"
 ```
 
 You should see:
-- `memory-lancedb-pro: smart extraction enabled`
-- `memory-lancedb-pro@...: plugin registered`
+- `memory-pro: smart extraction enabled`
+- `memory-pro@...: plugin registered`
 
 Done! Your agent now has long-term memory.
 
@@ -140,8 +186,8 @@ Done! Your agent now has long-term memory.
 **Already using OpenClaw?**
 
 1. Add the plugin with an **absolute** `plugins.load.paths` entry
-2. Bind the memory slot: `plugins.slots.memory = "memory-lancedb-pro"`
-3. Verify: `openclaw plugins info memory-lancedb-pro && openclaw memory-pro stats`
+2. Bind the memory slot: `plugins.slots.memory = "memory-pro"`
+3. Verify: `openclaw plugins info memory-pro && openclaw memory-pro stats`
 
 **Upgrading from pre-v1.1.0?**
 
@@ -188,59 +234,7 @@ Requirements:
 
 ---
 
-## Ecosystem
-
-memory-lancedb-pro is the core plugin. The community has built tools around it to make setup and daily use even smoother:
-
-### Setup Script — One-Click Install, Upgrade & Repair
-
-> **[CortexReach/toolbox/memory-lancedb-pro-setup](https://github.com/CortexReach/toolbox/tree/main/memory-lancedb-pro-setup)**
-
-Not just a simple installer — the script intelligently handles a wide range of real-world scenarios:
-
-| Your situation | What the script does |
-|---|---|
-| Never installed | Fresh download → install deps → pick config → write to openclaw.json → restart |
-| Installed via `git clone`, stuck on old commit | Auto `git fetch` + `checkout` to latest → reinstall deps → verify |
-| Config has invalid fields | Auto-detect via schema filter, remove unsupported fields |
-| Installed via `npm` | Skips git update, reminds you to run `npm update` yourself |
-| `openclaw` CLI broken due to invalid config | Fallback: read workspace path directly from `openclaw.json` file |
-| `extensions/` instead of `plugins/` | Auto-detect plugin location from config or filesystem |
-| Already up to date | Run health checks only, no changes |
-
-```bash
-bash setup-memory.sh                    # Install or upgrade
-bash setup-memory.sh --dry-run          # Preview only
-bash setup-memory.sh --beta             # Include pre-release versions
-bash setup-memory.sh --uninstall        # Revert config and remove plugin
-```
-
-Built-in provider presets: **Jina / DashScope / SiliconFlow / OpenAI / Ollama**, or bring your own OpenAI-compatible API. For full usage (including `--ref`, `--selfcheck-only`, and more), see the [setup script README](https://github.com/CortexReach/toolbox/tree/main/memory-lancedb-pro-setup).
-
-### Claude Code / OpenClaw Skill — AI-Guided Configuration
-
-> **[CortexReach/memory-lancedb-pro-skill](https://github.com/CortexReach/memory-lancedb-pro-skill)**
-
-Install this skill and your AI agent (Claude Code or OpenClaw) gains deep knowledge of every feature in memory-lancedb-pro. Just say **"help me enable the best config"** and get:
-
-- **Guided 7-step configuration workflow** with 4 deployment plans:
-  - Full Power (Jina + OpenAI) / Budget (free SiliconFlow reranker) / Simple (OpenAI only) / Fully Local (Ollama, zero API cost)
-- **All 9 MCP tools** used correctly: `memory_recall`, `memory_store`, `memory_forget`, `memory_update`, `memory_stats`, `memory_list`, `self_improvement_log`, `self_improvement_extract_skill`, `self_improvement_review` *(full toolset requires `enableManagementTools: true` — the default Quick Start config exposes the 4 core tools)*
-- **Common pitfall avoidance**: workspace plugin enablement, `autoRecall` default-false, jiti cache, env vars, scope isolation, and more
-
-**Install for Claude Code:**
-```bash
-git clone https://github.com/CortexReach/memory-lancedb-pro-skill.git ~/.claude/skills/memory-lancedb-pro
-```
-
-**Install for OpenClaw:**
-```bash
-git clone https://github.com/CortexReach/memory-lancedb-pro-skill.git ~/.openclaw/workspace/skills/memory-lancedb-pro-skill
-```
-
----
-
-## Video Tutorial
+## Architecture
 
 > Full walkthrough: installation, configuration, and hybrid retrieval internals.
 
@@ -587,7 +581,7 @@ OAuth login flow:
 1. Run `openclaw memory-pro auth login`
 2. If `--provider` is omitted in an interactive terminal, the CLI shows an OAuth provider picker before opening the browser
 3. The command prints an authorization URL and opens your browser unless `--no-browser` is set
-4. After the callback succeeds, the command saves the plugin OAuth file (default: `~/.openclaw/.memory-lancedb-pro/oauth.json`), snapshots the previous api-key `llm` config for logout, and replaces the plugin `llm` config with OAuth settings (`auth`, `oauthProvider`, `model`, `oauthPath`)
+4. After the callback succeeds, the command saves the plugin OAuth file (default: `~/.openclaw/.memory-pro/oauth.json`), snapshots the previous api-key `llm` config for logout, and replaces the plugin `llm` config with OAuth settings (`auth`, `oauthProvider`, `model`, `oauthPath`)
 5. `openclaw memory-pro auth logout` deletes that OAuth file and restores the previous api-key `llm` config when that snapshot exists
 
 ---
@@ -601,7 +595,7 @@ Sometimes the model may echo the injected `<relevant-memories>` block.
 
 **Option A (lowest-risk):** temporarily disable auto-recall:
 ```json
-{ "plugins": { "entries": { "memory-lancedb-pro": { "config": { "autoRecall": false } } } } }
+{ "plugins": { "entries": { "memory-pro": { "config": { "autoRecall": false } } } } }
 ```
 
 **Option B (preferred):** keep recall, add to agent system prompt:
@@ -660,7 +654,7 @@ Entries must be short and atomic (< 500 chars). No raw conversation summaries or
 On ANY tool failure, ALWAYS memory_recall with relevant keywords BEFORE retrying.
 
 ## Rule 4 — Confirm target codebase
-Confirm you are editing memory-lancedb-pro vs built-in memory-lancedb before changes.
+Confirm you are editing memory-pro vs built-in memory-lancedb before changes.
 
 ## Rule 5 — Clear jiti cache after plugin code changes
 After modifying .ts files under plugins/, MUST run rm -rf /tmp/jiti/ BEFORE openclaw gateway restart.
@@ -697,6 +691,38 @@ Common `metadata` keys in v1.1.0: `l0_abstract`, `l1_overview`, `l2_content`, `m
 
 On LanceDB 0.26+, some numeric columns may be returned as `BigInt`. Upgrade to **memory-lancedb-pro >= 1.0.14** — this plugin now coerces values using `Number(...)` before arithmetic.
 
+### SQLite / better-sqlite3 Issues
+
+**Problem:** `Cannot find module 'better-sqlite3'` or native binding load failure
+
+**Solutions:**
+1. Run `npm run fetch-sqlite` to download precompiled binary
+2. Or `npm rebuild better-sqlite3` to build from source
+3. Set `backend: "fallback"` to use JSONL storage instead
+
+**Problem:** Build fails with Python/g++ errors (Windows)
+
+**Solution:** Install Visual Studio Build Tools with C++ support, then:
+```bash
+npm config set msvs_version 2019
+npm rebuild better-sqlite3
+```
+
+**Problem:** Build fails on macOS
+
+**Solution:** Install Xcode Command Line Tools:
+```bash
+xcode-select --install
+npm rebuild better-sqlite3
+```
+
+**Problem:** Download script fails with 404
+
+**Solution:** Your platform/architecture may not have prebuilt binaries. Build from source instead:
+```bash
+npm rebuild better-sqlite3
+```
+
 </details>
 
 ---
@@ -705,24 +731,19 @@ On LanceDB 0.26+, some numeric columns may be returned as `BigInt`. Upgrade to *
 
 | Document | Description |
 | --- | --- |
-| [OpenClaw Integration Playbook](docs/openclaw-integration-playbook.md) | Deployment modes, verification, regression matrix |
-| [Memory Architecture Analysis](docs/memory_architecture_analysis.md) | Full architecture deep-dive |
-| [CHANGELOG v1.1.0](docs/CHANGELOG-v1.1.0.md) | v1.1.0 behavior changes and upgrade rationale |
-| [Long-Context Chunking](docs/long-context-chunking.md) | Chunking strategy for long documents |
+| [Upstream: OpenClaw Integration Playbook](https://github.com/CortexReach/memory-lancedb-pro/blob/main/docs/openclaw-integration-playbook.md) | Deployment modes, verification, regression matrix |
+| [Upstream: Memory Architecture Analysis](https://github.com/CortexReach/memory-lancedb-pro/blob/main/docs/memory_architecture_analysis.md) | Full architecture deep-dive |
+| [Upstream: CHANGELOG v1.1.0](https://github.com/CortexReach/memory-lancedb-pro/blob/main/docs/CHANGELOG-v1.1.0.md) | v1.1.0 behavior changes and upgrade rationale |
+| [Upstream: Long-Context Chunking](https://github.com/CortexReach/memory-lancedb-pro/blob/main/docs/long-context-chunking.md) | Chunking strategy for long documents |
 
 ---
 
-## Beta: Smart Memory v1.1.0
+## About This Fork
 
-> Status: Beta — available via `npm i memory-lancedb-pro@beta`. Stable users on `latest` are not affected.
+**Repository:** [vakyi/memory-sqlite](https://github.com/vakyi/memory-sqlite)
+**Upstream:** [CortexReach/memory-lancedb-pro](https://github.com/CortexReach/memory-lancedb-pro)
 
-| Feature | Description |
-|---------|-------------|
-| **Smart Extraction** | LLM-powered 6-category extraction with L0/L1/L2 metadata. Falls back to regex when disabled. |
-| **Lifecycle Scoring** | Weibull decay integrated into retrieval — high-frequency and high-importance memories rank higher. |
-| **Tier Management** | Three-tier system (Core → Working → Peripheral) with automatic promotion/demotion. |
-
-Feedback: [GitHub Issues](https://github.com/CortexReach/memory-lancedb-pro/issues) · Revert: `npm i memory-lancedb-pro@latest`
+This fork adds SQLite and Fallback JSONL storage backends for compatibility with older CPUs that lack AVX2 support. All other features remain identical to the upstream project.
 
 ---
 
@@ -730,44 +751,13 @@ Feedback: [GitHub Issues](https://github.com/CortexReach/memory-lancedb-pro/issu
 
 | Package | Purpose |
 | --- | --- |
-| `@lancedb/lancedb` ≥0.26.2 | Vector database (ANN + FTS) |
+| `better-sqlite3` ≥9.0.0 | Primary storage (SQLite with FTS5) |
+| `@lancedb/lancedb` ≥0.26.2 | Optional: LanceDB backend (requires AVX2 CPU) |
 | `openai` ≥6.21.0 | OpenAI-compatible Embedding API client |
 | `@sinclair/typebox` 0.34.48 | JSON Schema type definitions |
 
 ---
 
-## Contributors
-
-<p>
-<a href="https://github.com/win4r"><img src="https://avatars.githubusercontent.com/u/42172631?v=4" width="48" height="48" alt="@win4r" /></a>
-<a href="https://github.com/kctony"><img src="https://avatars.githubusercontent.com/u/1731141?v=4" width="48" height="48" alt="@kctony" /></a>
-<a href="https://github.com/Akatsuki-Ryu"><img src="https://avatars.githubusercontent.com/u/8062209?v=4" width="48" height="48" alt="@Akatsuki-Ryu" /></a>
-<a href="https://github.com/JasonSuz"><img src="https://avatars.githubusercontent.com/u/612256?v=4" width="48" height="48" alt="@JasonSuz" /></a>
-<a href="https://github.com/Minidoracat"><img src="https://avatars.githubusercontent.com/u/11269639?v=4" width="48" height="48" alt="@Minidoracat" /></a>
-<a href="https://github.com/furedericca-lab"><img src="https://avatars.githubusercontent.com/u/263020793?v=4" width="48" height="48" alt="@furedericca-lab" /></a>
-<a href="https://github.com/joe2643"><img src="https://avatars.githubusercontent.com/u/19421931?v=4" width="48" height="48" alt="@joe2643" /></a>
-<a href="https://github.com/AliceLJY"><img src="https://avatars.githubusercontent.com/u/136287420?v=4" width="48" height="48" alt="@AliceLJY" /></a>
-<a href="https://github.com/chenjiyong"><img src="https://avatars.githubusercontent.com/u/8199522?v=4" width="48" height="48" alt="@chenjiyong" /></a>
-</p>
-
-Full list: [Contributors](https://github.com/CortexReach/memory-lancedb-pro/graphs/contributors)
-
-## Star History
-
-<a href="https://star-history.com/#CortexReach/memory-lancedb-pro&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=CortexReach/memory-lancedb-pro&type=Date&theme=dark&transparent=true" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=CortexReach/memory-lancedb-pro&type=Date&transparent=true" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=CortexReach/memory-lancedb-pro&type=Date&transparent=true" />
-  </picture>
-</a>
-
 ## License
 
 MIT
-
----
-
-## My WeChat QR Code
-
-<img src="https://github.com/win4r/AISuperDomain/assets/42172631/7568cf78-c8ba-4182-aa96-d524d903f2bc" width="214.8" height="291">

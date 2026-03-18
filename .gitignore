@@ -1,18 +1,31 @@
 node_modules/
 .venv-skill-tools
 .memory-lancedb-pro/
+.memory-pro/
 .DS_Store
 memory-plugin-feature-dev
 memory-plugin-host-validation
 memory-plugin-release-consistency
 maintain-memory-lancedb-pro/
+maintain-memory-pro/
 skills/handle-memory-lancedb-pro-issue/
+skills/handle-memory-pro-issue/
 skills/maintain-memory-lancedb-pro/
+skills/maintain-memory-pro/
 skills/validate-memory-lancedb-pro-pr/
+skills/validate-memory-pro-pr/
 test/addressing-identity-regression.mjs
 validate-memory-lancedb-pro-pr/
+validate-memory-pro-pr/
 test-fallback-*/
 test-integration-*/
 
 # AI tools
 .claude/
+
+# Test temp files
+test-*.log
+test-sqlite-*
+
+# Build artifacts
+build/

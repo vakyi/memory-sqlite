@@ -1,7 +1,7 @@
 {
-  "id": "memory-lancedb-pro",
-  "name": "Memory (LanceDB Pro)",
-  "description": "Enhanced LanceDB-backed long-term memory with hybrid retrieval, multi-scope isolation, long-context chunking, and management CLI",
+  "id": "memory-pro",
+  "name": "Memory Pro (Multi-Backend)",
+  "description": "Enhanced multi-backend long-term memory with hybrid retrieval, multi-scope isolation, long-context chunking, and management CLI. Supports LanceDB, SQLite, and JSONL fallback.",
   "version": "1.1.0-beta.9",
   "kind": "memory",
   "configSchema": {
@@ -70,9 +70,9 @@
       },
       "backend": {
         "type": "string",
-        "enum": ["auto", "lancedb", "fallback"],
+        "enum": ["auto", "lancedb", "sqlite", "fallback"],
         "default": "auto",
-        "description": "Storage backend: auto (try LanceDB, fallback on error), lancedb (force LanceDB), fallback (force JSON file storage)"
+        "description": "Storage backend: auto (try SQLite, then fallback), lancedb (force LanceDB), sqlite (force SQLite with FTS5), fallback (force JSON file storage)"
       },
       "enableManagementTools": {
         "type": "boolean",
@@ -578,7 +578,7 @@
     },
     "backend": {
       "label": "Storage Backend",
-      "help": "Storage backend: auto (try LanceDB, fallback on CPU incompatibility), lancedb (force LanceDB), fallback (force JSON file storage)",
+      "help": "Storage backend: auto (try SQLite, then fallback), lancedb (force LanceDB), sqlite (force SQLite with FTS5), fallback (force JSON file storage)",
       "advanced": true
     },
     "smartExtraction": {
