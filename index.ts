@@ -1601,7 +1601,7 @@ const pluginVersion = getPluginVersion();
 // ============================================================================
 
 const memoryLanceDBProPlugin = {
-  id: "memory-lancedb-pro",
+  id: "memory-pro",
   name: "Memory (LanceDB Pro)",
   description:
     "Enhanced LanceDB-backed long-term memory with hybrid retrieval, multi-scope isolation, and management CLI",
@@ -3177,7 +3177,7 @@ const memoryLanceDBProPlugin = {
     // ========================================================================
 
     api.registerService({
-      id: "memory-lancedb-pro",
+      id: "memory-pro",
       start: async () => {
         // IMPORTANT: Do not block gateway startup on external network calls.
         // If embedding/retrieval tests hang (bad network / slow provider), the gateway
