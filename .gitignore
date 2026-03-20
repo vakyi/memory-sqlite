@@ -26,6 +26,8 @@ test-integration-*/
 # Test temp files
 test-*.log
 test-sqlite-*
+tmp-*/
+tmp-sqlite-*.db
 
 # Build artifacts
 build/

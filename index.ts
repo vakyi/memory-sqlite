@@ -94,7 +94,7 @@ interface PluginConfig {
     chunking?: boolean;
   };
   dbPath?: string;
-  backend?: "auto" | "lancedb" | "fallback";
+  backend?: "auto" | "lancedb" | "sqlite" | "fallback";
   autoCapture?: boolean;
   autoRecall?: boolean;
   autoRecallMinLength?: number;
@@ -1786,6 +1786,7 @@ const memoryLanceDBProPlugin = {
     const backendOverride = process.env.MEMORY_STORAGE_BACKEND as
       | "auto"
       | "lancedb"
+      | "sqlite"
       | "fallback"
       | undefined;
     const resolvedBackend = backendOverride || config.backend || "auto";
