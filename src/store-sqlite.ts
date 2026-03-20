@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
 import sqliteVec from 'sqlite-vec';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync, lstatSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { MemoryEntry, MemorySearchResult, StoreConfig, MetadataPatch } from './store.js';
 import { isMemoryActiveAt, parseSmartMetadata, stringifySmartMetadata, buildSmartMetadata } from './smart-metadata.js';
 
@@ -60,7 +60,7 @@ function scoreLexicalHit(query: string, candidates: Array<{ text: string; weight
 export class SQLiteVectorStore {
   private db: Database.Database;
   private vectorDim: number;
-  private dbPath: string;
+  private databasePath: string;
   private initPromise: Promise<void> | null = null;
 
   // Prepared statements（性能优化）
@@ -70,9 +70,9 @@ export class SQLiteVectorStore {
   private deleteStmt: Database.Statement | null = null;
 
   constructor(private readonly config: StoreConfig) {
-    this.dbPath = this.resolveDbPath(config.dbPath);
+    this.databasePath = this.resolveDbPath(config.dbPath);
     this.vectorDim = config.vectorDim;
-    this.db = new Database(this.dbPath);
+    this.db = new Database(this.databasePath);
 
     // 性能优化
     this.db.pragma('journal_mode = WAL');
@@ -106,7 +106,7 @@ export class SQLiteVectorStore {
 
     // 确保是 .db 文件
     if (!resolvedPath.endsWith('.db')) {
-      resolvedPath = `${resolvedPath}/memories.db`;
+      resolvedPath = join(resolvedPath, 'memories.db');
     }
 
     // 创建目录
@@ -424,7 +424,7 @@ export class SQLiteVectorStore {
 
     for (const row of results) {
       const rawScore = Number(row.score);
-      const normalizedScore = Math.min(1, 1 / (1 + Math.exp(-rawScore / 5)));
+      const normalizedScore = Math.min(1, 1 / (1 + Math.exp(rawScore / 5)));
 
       const entry = this.rowToEntry(row);
 
@@ -680,6 +680,10 @@ export class SQLiteVectorStore {
     return deleteCount;
   }
 
+  getStorageBackend(): string {
+    return 'sqlite';
+  }
+
   get hasFtsSupport(): boolean {
     return true;
   }
@@ -725,6 +729,6 @@ export class SQLiteVectorStore {
   }
 
   get dbPath(): string {
-    return this.dbPath;
+    return this.databasePath;
   }
 }

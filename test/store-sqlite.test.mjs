@@ -5,11 +5,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { rm } from 'node:fs/promises';
+import { mkdtempSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import jitiFactory from 'jiti';
 
 const jiti = jitiFactory(import.meta.url, { interopDefault: true });
 const { SQLiteVectorStore } = jiti('../src/store-sqlite.ts');
+const { validateStoragePath } = jiti('../src/store.ts');
 
 const TEST_DB_PATH = `test-sqlite-${randomUUID()}.db`;
 const VECTOR_DIM = 1536;
@@ -98,6 +102,32 @@ test('应该能够进行 BM25 全文搜索', async () => {
   assert.ok(results.length > 0);
   assert.ok(results[0].entry);
   assert.ok(results[0].score > 0);
+});
+
+test('BM25 强匹配得分应高于弱匹配', async () => {
+  await store.store({
+    text: 'alpha beta gamma',
+    vector: Array(VECTOR_DIM).fill(0.41),
+    category: 'fact',
+    scope: 'global',
+    importance: 0.7
+  });
+
+  await store.store({
+    text: 'alpha',
+    vector: Array(VECTOR_DIM).fill(0.42),
+    category: 'fact',
+    scope: 'global',
+    importance: 0.7
+  });
+
+  const results = await store.bm25Search('alpha beta gamma', 10);
+  const strong = results.find((item) => item.entry.text === 'alpha beta gamma');
+  const weak = results.find((item) => item.entry.text === 'alpha');
+
+  assert.ok(strong);
+  assert.ok(weak);
+  assert.ok(strong.score > weak.score);
 });
 
 test('应该支持 FTS5 索引', () => {
@@ -216,4 +246,33 @@ test('BM25 搜索性能应该在合理范围内', async () => {
   const duration = Date.now() - start;
 
   assert.ok(duration < 50, `BM25 搜索耗时 ${duration}ms，应小于 50ms`);
+});
+
+test('validateStoragePath 应允许显式 .db 文件路径', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'memory-pro-sqlite-path-'));
+  const dbPath = join(dir, 'memories.db');
+  let localStore;
+
+  try {
+    assert.doesNotThrow(() => validateStoragePath(dbPath));
+    localStore = new SQLiteVectorStore({
+      dbPath,
+      vectorDim: 8
+    });
+
+    const entry = await localStore.store({
+      text: 'explicit db path',
+      vector: Array(8).fill(0.2),
+      category: 'fact',
+      scope: 'global',
+      importance: 0.7
+    });
+
+    const loaded = await localStore.getById(entry.id);
+    assert.ok(loaded);
+    assert.strictEqual(loaded?.text, 'explicit db path');
+  } finally {
+    localStore?.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

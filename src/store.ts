@@ -3,6 +3,8 @@
  */
 
 import type * as LanceDB from "@lancedb/lancedb";
+import type { FallbackMemoryStore } from "./store-fallback.js";
+import type { SQLiteVectorStore } from "./store-sqlite.js";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -38,65 +40,26 @@ export interface MemorySearchResult {
 export interface StoreConfig {
   dbPath: string;
   vectorDim: number;
-  backend?: 'auto' | 'lancedb' | 'sqlite' | 'fallback';
+  backend?: "auto" | "lancedb" | "sqlite" | "fallback";
 }
 
 export interface MetadataPatch {
   [key: string]: unknown;
 }
+
+export type StorageBackend = "lancedb" | "sqlite" | "fallback";
 
 // ============================================================================
 // Store Factory
 // ============================================================================
 
-export async function createStore(
-  config: StoreConfig
-): Promise<{ instance: MemoryStore | SQLiteVectorStore | FallbackMemoryStore; backend: string }> {
-  const backend = config.backend || 'auto';
-
-  // 强制使用 sqlite
-  if (backend === 'sqlite') {
-    const { SQLiteVectorStore } = await import('./store-sqlite.js');
-    return { instance: new SQLiteVectorStore(config), backend: 'sqlite' };
-  }
-
-  // 强制使用 fallback
-  if (backend === 'fallback') {
-    const { FallbackMemoryStore } = await import('./store-fallback.js');
-    return { instance: new FallbackMemoryStore(config), backend: 'fallback' };
-  }
-
-  // 强制使用 LanceDB
-  if (backend === 'lancedb') {
-    return { instance: new MemoryStore(config), backend: 'lancedb' };
-  }
-
-  // auto 模式：按优先级尝试
-  try {
-    // 1. 首选 LanceDB（性能最佳，如果 CPU 支持）
-    const { CpuDetector } = await import('./cpu-detect.js');
-    const detector = new CpuDetector();
-    if (detector.detect().supported) {
-      return { instance: new MemoryStore(config), backend: 'lancedb' };
-    }
-  } catch {
-    // ignore
-  }
-
-  try {
-    // 2. 降级到 SQLite（无 CPU 依赖，兼容性好）
-    const { SQLiteVectorStore } = await import('./store-sqlite.js');
-    return { instance: new SQLiteVectorStore(config), backend: 'sqlite' };
-  } catch (sqliteErr) {
-    // 3. 最后降级到 Fallback
-    console.warn('[memory-lancedb-pro] LanceDB and SQLite unavailable, using fallback:', sqliteErr);
-    const { FallbackMemoryStore } = await import('./store-fallback.js');
-    return { instance: new FallbackMemoryStore(config), backend: 'fallback' };
-  }
-}
-
-export interface MetadataPatch {
-  [key: string]: unknown;
+export function createStore(
+  config: StoreConfig,
+): { instance: MemoryStore; backend: StoreConfig["backend"] | "auto" } {
+  return {
+    instance: new AdaptiveMemoryStore(config),
+    backend: config.backend || "auto",
+  };
 }
 
 // ============================================================================
@@ -159,6 +122,14 @@ function scoreLexicalHit(query: string, candidates: Array<{ text: string; weight
   return score;
 }
 
+function isLikelySqliteFilePath(
+  dbPath: string,
+  backend?: StoreConfig["backend"],
+): boolean {
+  void backend;
+  return dbPath.toLowerCase().endsWith(".db");
+}
+
 // ============================================================================
 // Storage Path Validation
 // ============================================================================
@@ -168,8 +139,12 @@ function scoreLexicalHit(query: string, candidates: Array<{ text: string; weight
  * Resolves symlinks, creates missing directories, and checks write permissions.
  * Returns the resolved absolute path on success, or throws a descriptive error.
  */
-export function validateStoragePath(dbPath: string): string {
+export function validateStoragePath(
+  dbPath: string,
+  options?: { backend?: StoreConfig["backend"] },
+): string {
   let resolvedPath = dbPath;
+  const treatAsFilePath = isLikelySqliteFilePath(dbPath, options?.backend);
 
   // Resolve symlinks (including dangling symlinks)
   try {
@@ -199,15 +174,32 @@ export function validateStoragePath(dbPath: string): string {
     }
   }
 
-  // Create directory if it doesn't exist
-  if (!existsSync(resolvedPath)) {
+  const targetDir = treatAsFilePath ? dirname(resolvedPath) : resolvedPath;
+
+  if (treatAsFilePath && existsSync(resolvedPath)) {
     try {
-      mkdirSync(resolvedPath, { recursive: true });
+      const stats = lstatSync(resolvedPath);
+      if (stats.isDirectory()) {
+        throw new Error(
+          `dbPath "${resolvedPath}" points to a directory, but SQLite requires a file path.`,
+        );
+      }
+    } catch (err: any) {
+      if (err?.code !== "ENOENT") {
+        throw err;
+      }
+    }
+  }
+
+  // Create directory if it doesn't exist
+  if (!existsSync(targetDir)) {
+    try {
+      mkdirSync(targetDir, { recursive: true });
     } catch (err: any) {
       throw new Error(
-        `Failed to create dbPath directory "${resolvedPath}".\n` +
-        `  Fix: Ensure the parent directory "${dirname(resolvedPath)}" exists and is writable,\n` +
-        `       or create it manually: mkdir -p "${resolvedPath}"\n` +
+        `Failed to create dbPath directory "${targetDir}".\n` +
+        `  Fix: Ensure the parent directory "${dirname(targetDir)}" exists and is writable,\n` +
+        `       or create it manually: mkdir -p "${targetDir}"\n` +
         `  Details: ${err.code || ""} ${err.message}`,
       );
     }
@@ -215,12 +207,12 @@ export function validateStoragePath(dbPath: string): string {
 
   // Check write permissions
   try {
-    accessSync(resolvedPath, constants.W_OK);
+    accessSync(targetDir, constants.W_OK);
   } catch (err: any) {
     throw new Error(
-      `dbPath directory "${resolvedPath}" is not writable.\n` +
-      `  Fix: Check permissions with: ls -la "${dirname(resolvedPath)}"\n` +
-      `       Or grant write access: chmod u+w "${resolvedPath}"\n` +
+      `dbPath directory "${targetDir}" is not writable.\n` +
+      `  Fix: Check permissions with: ls -la "${dirname(targetDir)}"\n` +
+      `       Or grant write access: chmod u+w "${targetDir}"\n` +
       `  Details: ${err.code || ""} ${err.message}`,
     );
   }
@@ -1058,6 +1050,10 @@ export class MemoryStore {
     return deleteCount;
   }
 
+  getStorageBackend(): string {
+    return "lancedb";
+  }
+
   get hasFtsSupport(): boolean {
     return this.ftsIndexCreated;
   }
@@ -1103,5 +1099,229 @@ export class MemoryStore {
       this.ftsIndexCreated = false;
       return { success: false, error: msg };
     }
+  }
+}
+
+type DelegateStore = MemoryStore | SQLiteVectorStore | FallbackMemoryStore;
+
+class AdaptiveMemoryStore extends MemoryStore {
+  private readonly adaptiveConfig: StoreConfig;
+  private delegatePromise: Promise<DelegateStore> | null = null;
+  private selectedBackend: StorageBackend | null = null;
+  private backendInitError: string | null = null;
+
+  constructor(config: StoreConfig) {
+    super(config);
+    this.adaptiveConfig = config;
+  }
+
+  override get hasFtsSupport(): boolean {
+    if (this.selectedBackend) {
+      return this.selectedBackend !== "fallback";
+    }
+    return this.adaptiveConfig.backend !== "fallback";
+  }
+
+  override get lastFtsError(): string | null {
+    return this.backendInitError;
+  }
+
+  override getStorageBackend(): string {
+    return this.selectedBackend ?? this.adaptiveConfig.backend ?? "auto";
+  }
+
+  override getFtsStatus(): { available: boolean; lastError: string | null } {
+    return {
+      available: this.hasFtsSupport,
+      lastError: this.backendInitError,
+    };
+  }
+
+  override async store(
+    entry: Omit<MemoryEntry, "id" | "timestamp">,
+  ): Promise<MemoryEntry> {
+    const store = await this.ensureDelegate();
+    return store.store(entry);
+  }
+
+  override async importEntry(entry: MemoryEntry): Promise<MemoryEntry> {
+    const store = await this.ensureDelegate();
+    return store.importEntry(entry);
+  }
+
+  override async hasId(id: string): Promise<boolean> {
+    const store = await this.ensureDelegate();
+    return store.hasId(id);
+  }
+
+  override async getById(
+    id: string,
+    scopeFilter?: string[],
+  ): Promise<MemoryEntry | null> {
+    const store = await this.ensureDelegate();
+    return store.getById(id, scopeFilter);
+  }
+
+  override async vectorSearch(
+    vector: number[],
+    limit = 5,
+    minScore = 0.3,
+    scopeFilter?: string[],
+    options?: { excludeInactive?: boolean },
+  ): Promise<MemorySearchResult[]> {
+    const store = await this.ensureDelegate();
+    return store.vectorSearch(vector, limit, minScore, scopeFilter, options);
+  }
+
+  override async bm25Search(
+    query: string,
+    limit = 5,
+    scopeFilter?: string[],
+    options?: { excludeInactive?: boolean },
+  ): Promise<MemorySearchResult[]> {
+    const store = await this.ensureDelegate();
+    return store.bm25Search(query, limit, scopeFilter, options);
+  }
+
+  override async delete(id: string, scopeFilter?: string[]): Promise<boolean> {
+    const store = await this.ensureDelegate();
+    return store.delete(id, scopeFilter);
+  }
+
+  override async list(
+    scopeFilter?: string[],
+    category?: string,
+    limit = 20,
+    offset = 0,
+  ): Promise<MemoryEntry[]> {
+    const store = await this.ensureDelegate();
+    return store.list(scopeFilter, category, limit, offset);
+  }
+
+  override async stats(scopeFilter?: string[]): Promise<{
+    totalCount: number;
+    scopeCounts: Record<string, number>;
+    categoryCounts: Record<string, number>;
+  }> {
+    const store = await this.ensureDelegate();
+    return store.stats(scopeFilter);
+  }
+
+  override async update(
+    id: string,
+    updates: {
+      text?: string;
+      vector?: number[];
+      importance?: number;
+      category?: MemoryEntry["category"];
+      metadata?: string;
+    },
+    scopeFilter?: string[],
+  ): Promise<MemoryEntry | null> {
+    const store = await this.ensureDelegate();
+    return store.update(id, updates, scopeFilter);
+  }
+
+  override async patchMetadata(
+    id: string,
+    patch: MetadataPatch,
+    scopeFilter?: string[],
+  ): Promise<MemoryEntry | null> {
+    const store = await this.ensureDelegate();
+    return store.patchMetadata(id, patch, scopeFilter);
+  }
+
+  override async bulkDelete(
+    scopeFilter: string[],
+    beforeTimestamp?: number,
+  ): Promise<number> {
+    const store = await this.ensureDelegate();
+    return store.bulkDelete(scopeFilter, beforeTimestamp);
+  }
+
+  override async rebuildFtsIndex(): Promise<{ success: boolean; error?: string }> {
+    const store = await this.ensureDelegate();
+    return store.rebuildFtsIndex();
+  }
+
+  private async ensureDelegate(): Promise<DelegateStore> {
+    if (this.delegatePromise) {
+      return this.delegatePromise;
+    }
+
+    this.delegatePromise = this.initializeDelegate().catch((err) => {
+      this.delegatePromise = null;
+      throw err;
+    });
+    return this.delegatePromise;
+  }
+
+  private async initializeDelegate(): Promise<DelegateStore> {
+    const preferredBackend = this.adaptiveConfig.backend || "auto";
+
+    if (preferredBackend === "lancedb") {
+      return this.activateBackend(await this.createLanceDbStore(), "lancedb");
+    }
+    if (preferredBackend === "sqlite") {
+      return this.activateBackend(await this.createSqliteStore(), "sqlite");
+    }
+    if (preferredBackend === "fallback") {
+      return this.activateBackend(await this.createFallbackStore(), "fallback");
+    }
+
+    try {
+      return this.activateBackend(await this.createLanceDbStore(), "lancedb");
+    } catch (err) {
+      this.backendInitError = `lancedb unavailable: ${err instanceof Error ? err.message : String(err)}`;
+    }
+
+    try {
+      return this.activateBackend(await this.createSqliteStore(), "sqlite");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const details = this.backendInitError
+        ? `${this.backendInitError}; sqlite unavailable: ${msg}`
+        : `sqlite unavailable: ${msg}`;
+      this.backendInitError = details;
+      console.warn(
+        "[memory-lancedb-pro] LanceDB and SQLite unavailable, using fallback:",
+        details,
+      );
+    }
+
+    return this.activateBackend(await this.createFallbackStore(), "fallback");
+  }
+
+  private activateBackend(
+    store: DelegateStore,
+    backend: StorageBackend,
+  ): DelegateStore {
+    this.selectedBackend = backend;
+    return store;
+  }
+
+  private async createLanceDbStore(): Promise<MemoryStore> {
+    const store = new MemoryStore(this.adaptiveConfig);
+    await store.stats();
+    return store;
+  }
+
+  private async createSqliteStore(): Promise<SQLiteVectorStore> {
+    const { SQLiteVectorStore } = await import("./store-sqlite.js");
+    const store = new SQLiteVectorStore(this.adaptiveConfig);
+    try {
+      await store.stats();
+      return store;
+    } catch (err) {
+      store.close();
+      throw err;
+    }
+  }
+
+  private async createFallbackStore(): Promise<FallbackMemoryStore> {
+    const { FallbackMemoryStore } = await import("./store-fallback.js");
+    const store = new FallbackMemoryStore(this.adaptiveConfig);
+    await store.stats();
+    return store;
   }
 }

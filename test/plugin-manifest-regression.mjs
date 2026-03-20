@@ -125,7 +125,8 @@ try {
     },
     { services },
   );
-  plugin.register(api);
+  const registerResult = plugin.register(api);
+  assert.equal(registerResult, undefined, "plugin register should remain synchronous for the current OpenClaw host");
   assert.equal(services.length, 1, "plugin should register its background service");
   assert.equal(typeof api.hooks.agent_end, "function", "autoCapture should remain enabled by default");
   assert.equal(api.hooks["command:new"], undefined, "sessionMemory should stay disabled by default");
@@ -147,7 +148,7 @@ try {
       dimensions: 1536,
     },
   });
-  plugin.register(sessionDefaultApi);
+  assert.equal(plugin.register(sessionDefaultApi), undefined);
   assert.equal(
     sessionDefaultApi.hooks["command:new"],
     undefined,
@@ -167,7 +168,7 @@ try {
       dimensions: 1536,
     },
   });
-  plugin.register(sessionEnabledApi);
+  assert.equal(plugin.register(sessionEnabledApi), undefined);
   assert.equal(
     typeof sessionEnabledApi.hooks["command:new"],
     "function",
@@ -233,7 +234,7 @@ try {
         chunking: false,
       },
     });
-    plugin.register(chunkingOffApi);
+    assert.equal(plugin.register(chunkingOffApi), undefined);
     const chunkingOffTool = chunkingOffApi.toolFactories.memory_store({
       agentId: "main",
       sessionKey: "agent:main:test",
@@ -261,7 +262,7 @@ try {
         chunking: true,
       },
     });
-    plugin.register(chunkingOnApi);
+    assert.equal(plugin.register(chunkingOnApi), undefined);
     const chunkingOnTool = chunkingOnApi.toolFactories.memory_store({
       agentId: "main",
       sessionKey: "agent:main:test",
@@ -279,7 +280,16 @@ try {
     await new Promise((resolve) => embeddingServer.close(resolve));
   }
 } finally {
-  rmSync(workDir, { recursive: true, force: true });
+  try {
+    rmSync(workDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
+  } catch {
+    // Temporary Windows file locks should not fail the regression itself.
+  }
 }
 
 console.log("OK: plugin manifest regression test passed");

@@ -73,13 +73,14 @@ console.log('='.repeat(60));
 if (features.supported) {
   console.log('✓ CPU 支持 LanceDB - 将使用 LanceDB 后端（性能最优）');
 } else {
-  console.log('✗ CPU 不支持 LanceDB - 将自动切换到 Fallback 存储');
-  console.log('  提示: Fallback 存储在小数据集（< 1000 条）下性能完全可接受');
+  console.log('✗ LanceDB 当前不可用 - auto 模式将先尝试 SQLite，再降级到 Fallback 存储');
+  console.log('  提示: SQLite 适合大多数旧 CPU；Fallback 则提供最后兜底兼容性');
 }
 
 console.log('\n配置选项:');
 console.log('  - backend: "auto"       - 自动检测（默认）');
 console.log('  - backend: "lancedb"    - 强制使用 LanceDB');
+console.log('  - backend: "sqlite"     - 强制使用 SQLite');
 console.log('  - backend: "fallback"   - 强制使用 Fallback 存储');
 console.log('\n环境变量:');
 console.log('  - MEMORY_STORAGE_BACKEND=fallback  - 覆盖配置文件设置');

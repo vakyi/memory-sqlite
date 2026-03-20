@@ -1776,7 +1776,7 @@ const memoryLanceDBProPlugin = {
     "Enhanced LanceDB-backed long-term memory with hybrid retrieval, multi-scope isolation, and management CLI",
   kind: "memory" as const,
 
-  async register(api: OpenClawPluginApi) {
+  register(api: OpenClawPluginApi) {
     // Parse and validate configuration
     const config = parsePluginConfig(api.pluginConfig);
 
@@ -1794,7 +1794,7 @@ const memoryLanceDBProPlugin = {
     // Pre-flight: validate storage path (symlink resolution, mkdir, write check).
     // Runs synchronously and logs warnings; does NOT block gateway startup.
     try {
-      validateStoragePath(resolvedDbPath);
+      validateStoragePath(resolvedDbPath, { backend: resolvedBackend });
     } catch (err) {
       api.logger.warn(
         `memory-lancedb-pro: storage path issue — ${String(err)}\n` +
@@ -1808,12 +1808,14 @@ const memoryLanceDBProPlugin = {
     );
 
     // Initialize core components
-    const { instance: store, backend: storageBackend } = await createStore({
+    const { instance: store, backend: storageBackend } = createStore({
       dbPath: resolvedDbPath,
       vectorDim,
       backend: resolvedBackend,
     });
-    api.logger.info(`[memory-lancedb-pro] Storage backend: ${storageBackend}`);
+    api.logger.info(
+      `[memory-lancedb-pro] Storage backend preference: ${storageBackend}`,
+    );
     const embedder = createEmbedder({
       provider: "openai-compatible",
       apiKey: config.embedding.apiKey,
@@ -3747,6 +3749,7 @@ const memoryLanceDBProPlugin = {
               `memory-lancedb-pro: initialized successfully ` +
                 `(embedding: ${embedTest.success ? "OK" : "FAIL"}, ` +
                 `retrieval: ${retrievalTest.success ? "OK" : "FAIL"}, ` +
+                `backend: ${store.getStorageBackend()}, ` +
                 `mode: ${retrievalTest.mode}, ` +
                 `FTS: ${retrievalTest.hasFtsSupport ? "enabled" : "disabled"})`,
             );

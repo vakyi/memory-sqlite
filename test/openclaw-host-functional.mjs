@@ -176,18 +176,18 @@ async function main() {
     server = await startMockEmbeddingServer();
 
     const config = {
-      plugins: {
-        allow: ["memory-lancedb-pro"],
-        load: {
-          paths: [repoRoot],
-        },
-        slots: {
-          memory: "memory-lancedb-pro",
-        },
-        entries: {
-          "memory-lancedb-pro": {
-            enabled: true,
-            config: {
+        plugins: {
+        allow: ["memory-pro"],
+          load: {
+            paths: [repoRoot],
+          },
+          slots: {
+          memory: "memory-pro",
+          },
+          entries: {
+          "memory-pro": {
+              enabled: true,
+              config: {
               embedding: {
                 provider: "openai-compatible",
                 apiKey: "local-noauth",
@@ -251,7 +251,7 @@ async function main() {
     const validateOutput = await runOpenClaw(profile, ["config", "validate"]);
     assert.match(validateOutput, /Config valid/);
 
-    const infoOutput = await runOpenClaw(profile, ["plugins", "info", "memory-lancedb-pro"]);
+    const infoOutput = await runOpenClaw(profile, ["plugins", "info", "memory-pro"]);
     assert.match(infoOutput, /Status:\s+loaded/);
     assert.match(infoOutput, /CLI commands:\s+memory-pro/);
 

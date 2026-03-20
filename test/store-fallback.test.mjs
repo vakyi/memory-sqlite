@@ -116,6 +116,28 @@ test('应该支持 scope 过滤', async () => {
   assert.strictEqual(privateEntry, null);
 });
 
+test('空 scopeFilter 应该视为 deny-all', async () => {
+  const entry = await store.store({
+    text: 'deny-all 条目',
+    vector: Array(VECTOR_DIM).fill(0.11),
+    category: 'fact',
+    scope: 'global',
+    importance: 0.7
+  });
+
+  assert.strictEqual(await store.getById(entry.id, []), null);
+  assert.deepStrictEqual(await store.list([], undefined, 10), []);
+  assert.deepStrictEqual(await store.vectorSearch(Array(VECTOR_DIM).fill(0.11), 5, 0, []), []);
+  assert.deepStrictEqual(await store.bm25Search('deny-all', 5, []), []);
+  assert.deepStrictEqual(await store.stats([]), {
+    totalCount: 0,
+    scopeCounts: {},
+    categoryCounts: {}
+  });
+  await assert.rejects(() => store.delete(entry.id, []), /outside accessible scopes/);
+  await assert.rejects(() => store.update(entry.id, { text: 'changed' }, []), /outside accessible scopes/);
+});
+
 // 向量搜索
 test('应该能够进行向量搜索', async () => {
   // 创建几个相似的向量
@@ -155,6 +177,36 @@ test('应该按分数降序排序向量搜索结果', async () => {
   for (let i = 1; i < results.length; i++) {
     assert.ok(results[i - 1].score >= results[i].score);
   }
+});
+
+test('excludeInactive=true 时应跳过已失效记忆', async () => {
+  await store.importEntry({
+    id: randomUUID(),
+    text: '已失效记忆',
+    vector: Array(VECTOR_DIM).fill(0.12),
+    category: 'fact',
+    scope: 'global',
+    importance: 0.7,
+    timestamp: Date.now() - 5000,
+    metadata: JSON.stringify({ invalidated_at: Date.now() - 1000 })
+  });
+
+  const vectorResults = await store.vectorSearch(
+    Array(VECTOR_DIM).fill(0.12),
+    10,
+    0,
+    ['global'],
+    { excludeInactive: true }
+  );
+  const textResults = await store.bm25Search(
+    '已失效记忆',
+    10,
+    ['global'],
+    { excludeInactive: true }
+  );
+
+  assert.ok(vectorResults.every(result => result.entry.text !== '已失效记忆'));
+  assert.ok(textResults.every(result => result.entry.text !== '已失效记忆'));
 });
 
 // BM25 搜索

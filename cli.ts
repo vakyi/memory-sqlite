@@ -751,11 +751,13 @@ export function registerMemoryCLI(program: Command, context: CLIContext): void {
         const stats = await context.store.stats(scopeFilter);
         const scopeStats = context.scopeManager.getStats();
         const retrievalConfig = context.retriever.getConfig();
+        const storageBackend = context.store.getStorageBackend();
 
         const summary = {
           memory: stats,
           scopes: scopeStats,
           retrieval: {
+            backend: storageBackend,
             mode: retrievalConfig.mode,
             hasFtsSupport: context.store.hasFtsSupport,
           },
@@ -767,6 +769,7 @@ export function registerMemoryCLI(program: Command, context: CLIContext): void {
           console.log(`Memory Statistics:`);
           console.log(`• Total memories: ${stats.totalCount}`);
           console.log(`• Available scopes: ${scopeStats.totalScopes}`);
+          console.log(`• Storage backend: ${storageBackend}`);
           console.log(`• Retrieval mode: ${retrievalConfig.mode}`);
           console.log(`• FTS support: ${context.store.hasFtsSupport ? 'Yes' : 'No'}`);
           console.log();

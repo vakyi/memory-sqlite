@@ -7,17 +7,20 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert';
 import { rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { FallbackMemoryStore } from '../src/store-fallback.js';
-import { createEmbedder } from '../src/embedder.js';
-import { createRetriever } from '../src/retriever.js';
+import jitiFactory from 'jiti';
+
+const jiti = jitiFactory(import.meta.url, { interopDefault: true });
+const { FallbackMemoryStore } = jiti('../src/store-fallback.ts');
+const { createEmbedder } = jiti('../src/embedder.ts');
+const { createRetriever } = jiti('../src/retriever.ts');
 
 describe('Fallback Integration', () => {
   const TEST_DB_PATH = `test-integration-${randomUUID()}`;
   const VECTOR_DIM = 128;
 
-  let store: FallbackMemoryStore;
-  let embedder: ReturnType<typeof createEmbedder>;
-  let retriever: ReturnType<typeof createRetriever>;
+  let store;
+  let embedder;
+  let retriever;
 
   before(async () => {
     store = new FallbackMemoryStore({

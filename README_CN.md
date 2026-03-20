@@ -500,7 +500,7 @@ Requirements:
 | `llm.model` | string | `openai/gpt-oss-120b` | LLM 模型名称 |
 | `llm.baseURL` | string | *（复用 `embedding.baseURL`）* | LLM API 端点 |
 | `llm.oauthProvider` | string | `openai-codex` | `llm.auth` 为 `oauth` 时使用的 OAuth provider id |
-| `llm.oauthPath` | string | `~/.openclaw/.memory-lancedb-pro/oauth.json` | `llm.auth` 为 `oauth` 时使用的 OAuth token 文件 |
+| `llm.oauthPath` | string | `~/.openclaw/.memory-pro/oauth.json` | `llm.auth` 为 `oauth` 时使用的 OAuth token 文件 |
 | `llm.timeoutMs` | number | `30000` | LLM 请求超时（毫秒） |
 | `extractMinMessages` | number | `2` | 触发提取的最小消息数 |
 | `extractMaxChars` | number | `8000` | 发送给 LLM 的最大字符数 |
@@ -513,7 +513,7 @@ OAuth `llm` 配置（使用现有 Codex / ChatGPT 登录缓存来发送 LLM 请�
     "auth": "oauth",
     "oauthProvider": "openai-codex",
     "model": "gpt-5.4",
-    "oauthPath": "${HOME}/.openclaw/.memory-lancedb-pro/oauth.json",
+    "oauthPath": "${HOME}/.openclaw/.memory-pro/oauth.json",
     "timeoutMs": 30000
   }
 }
@@ -522,7 +522,7 @@ OAuth `llm` 配置（使用现有 Codex / ChatGPT 登录缓存来发送 LLM 请�
 `llm.auth: "oauth"` 说明：
 
 - `llm.oauthProvider` 当前仅支持 `openai-codex`。
-- OAuth token 默认存放在 `~/.openclaw/.memory-lancedb-pro/oauth.json`。
+- OAuth token 默认存放在 `~/.openclaw/.memory-pro/oauth.json`。
 - 如需自定义路径，可设置 `llm.oauthPath`。
 - `auth login` 会在 OAuth 文件旁边快照原来的 `api-key` 模式 `llm` 配置；`auth logout` 在可用时会恢复这份快照。
 - 从 `api-key` 切到 `oauth` 时不会自动沿用 `llm.baseURL`；只有在你明确需要自定义 ChatGPT/Codex 兼容后端时，才应在 `oauth` 模式下手动设置。

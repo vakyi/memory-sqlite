@@ -6,8 +6,8 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { dirname } from 'node:path';
 import type { MemoryEntry, MemorySearchResult, StoreConfig } from './store.js';
+import { buildSmartMetadata, isMemoryActiveAt, parseSmartMetadata, stringifySmartMetadata } from './smart-metadata.js';
 
 interface JsonlEntry {
   id: string;
@@ -18,6 +18,10 @@ interface JsonlEntry {
   importance: number;
   timestamp: number;
   metadata?: string;
+}
+
+function isExplicitDenyAllScopeFilter(scopeFilter?: string[]): boolean {
+  return Array.isArray(scopeFilter) && scopeFilter.length === 0;
 }
 
 export class FallbackMemoryStore {
@@ -165,6 +169,8 @@ export class FallbackMemoryStore {
   async getById(id: string, scopeFilter?: string[]): Promise<MemoryEntry | null> {
     await this.ensureInitialized();
 
+    if (isExplicitDenyAllScopeFilter(scopeFilter)) return null;
+
     const entry = this.memory.get(id);
     if (!entry) return null;
 
@@ -205,15 +211,22 @@ export class FallbackMemoryStore {
     vector: number[],
     limit = 5,
     minScore = 0.3,
-    scopeFilter?: string[]
+    scopeFilter?: string[],
+    options?: { excludeInactive?: boolean }
   ): Promise<MemorySearchResult[]> {
     await this.ensureInitialized();
+
+    if (isExplicitDenyAllScopeFilter(scopeFilter)) return [];
 
     const results: MemorySearchResult[] = [];
 
     for (const entry of this.memory.values()) {
       // Scope filter
       if (scopeFilter && scopeFilter.length > 0 && !scopeFilter.includes(entry.scope)) {
+        continue;
+      }
+
+      if (options?.excludeInactive && !isMemoryActiveAt(parseSmartMetadata(entry.metadata, entry))) {
         continue;
       }
 
@@ -252,15 +265,22 @@ export class FallbackMemoryStore {
   async bm25Search(
     query: string,
     limit = 5,
-    scopeFilter?: string[]
+    scopeFilter?: string[],
+    options?: { excludeInactive?: boolean }
   ): Promise<MemorySearchResult[]> {
     await this.ensureInitialized();
+
+    if (isExplicitDenyAllScopeFilter(scopeFilter)) return [];
 
     const results: MemorySearchResult[] = [];
 
     for (const entry of this.memory.values()) {
       // Scope filter
       if (scopeFilter && scopeFilter.length > 0 && !scopeFilter.includes(entry.scope)) {
+        continue;
+      }
+
+      if (options?.excludeInactive && !isMemoryActiveAt(parseSmartMetadata(entry.metadata, entry))) {
         continue;
       }
 
@@ -279,6 +299,10 @@ export class FallbackMemoryStore {
 
   async delete(id: string, scopeFilter?: string[]): Promise<boolean> {
     await this.ensureInitialized();
+
+    if (isExplicitDenyAllScopeFilter(scopeFilter)) {
+      throw new Error(`Memory ${id} is outside accessible scopes`);
+    }
 
     const entry = this.memory.get(id);
     if (!entry) {
@@ -303,6 +327,8 @@ export class FallbackMemoryStore {
     offset = 0
   ): Promise<MemoryEntry[]> {
     await this.ensureInitialized();
+
+    if (isExplicitDenyAllScopeFilter(scopeFilter)) return [];
 
     const results: MemoryEntry[] = [];
 
@@ -332,6 +358,14 @@ export class FallbackMemoryStore {
     categoryCounts: Record<string, number>;
   }> {
     await this.ensureInitialized();
+
+    if (isExplicitDenyAllScopeFilter(scopeFilter)) {
+      return {
+        totalCount: 0,
+        scopeCounts: {},
+        categoryCounts: {}
+      };
+    }
 
     const scopeCounts: Record<string, number> = {};
     const categoryCounts: Record<string, number> = {};
@@ -368,6 +402,10 @@ export class FallbackMemoryStore {
   ): Promise<MemoryEntry | null> {
     await this.ensureInitialized();
 
+    if (isExplicitDenyAllScopeFilter(scopeFilter)) {
+      throw new Error(`Memory ${id} is outside accessible scopes`);
+    }
+
     const entry = this.memory.get(id);
     if (!entry) {
       return null;
@@ -402,24 +440,21 @@ export class FallbackMemoryStore {
     const existing = await this.getById(id, scopeFilter);
     if (!existing) return null;
 
-    let metadata: Record<string, unknown>;
-    try {
-      metadata = JSON.parse(existing.metadata);
-    } catch {
-      metadata = {};
-    }
-
-    const merged = { ...metadata, ...patch };
-
     return this.update(
       id,
-      { metadata: JSON.stringify(merged) },
+      { metadata: stringifySmartMetadata(buildSmartMetadata(existing, patch)) },
       scopeFilter
     );
   }
 
   async bulkDelete(scopeFilter: string[], beforeTimestamp?: number): Promise<number> {
     await this.ensureInitialized();
+
+    if (scopeFilter.length === 0 && !beforeTimestamp) {
+      throw new Error(
+        'Bulk delete requires at least scope or timestamp filter for safety'
+      );
+    }
 
     let deleteCount = 0;
 
@@ -447,6 +482,10 @@ export class FallbackMemoryStore {
 
   get hasFtsSupport(): boolean {
     return false; // Fallback store 不支持 FTS
+  }
+
+  getStorageBackend(): string {
+    return 'fallback';
   }
 
   get lastFtsError(): string | null {

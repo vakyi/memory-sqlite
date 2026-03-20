@@ -1222,11 +1222,13 @@ export function registerMemoryStatsTool(
           const stats = await context.store.stats(scopeFilter);
           const scopeManagerStats = context.scopeManager.getStats();
           const retrievalConfig = context.retriever.getConfig();
+          const storageBackend = context.store.getStorageBackend();
 
           const text = [
             `Memory Statistics:`,
             `• Total memories: ${stats.totalCount}`,
             `• Available scopes: ${scopeManagerStats.totalScopes}`,
+            `• Storage backend: ${storageBackend}`,
             `• Retrieval mode: ${retrievalConfig.mode}`,
             `• FTS support: ${context.store.hasFtsSupport ? "Yes" : "No"}`,
             ``,
@@ -1250,6 +1252,7 @@ export function registerMemoryStatsTool(
                 ...retrievalConfig,
                 rerankApiKey: retrievalConfig.rerankApiKey ? "***" : undefined,
               },
+              storageBackend,
               hasFtsSupport: context.store.hasFtsSupport,
             },
           };
