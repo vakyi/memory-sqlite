@@ -1873,7 +1873,7 @@ const memoryLanceDBProPlugin = {
             ? resolveOptionalPathWithEnv(
                 api,
                 config.llm?.oauthPath,
-                ".memory-lancedb-pro/oauth.json",
+                ".memory-pro/oauth.json",
               )
             : undefined;
         const llmOauthProvider =
@@ -2338,7 +2338,7 @@ const memoryLanceDBProPlugin = {
                     ? resolveOptionalPathWithEnv(
                         api,
                         config.llm?.oauthPath,
-                        ".memory-lancedb-pro/oauth.json",
+                        ".memory-pro/oauth.json",
                       )
                     : undefined;
                 const llmOauthProvider =
