@@ -3924,6 +3924,13 @@ export function parsePluginConfig(value: unknown): PluginConfig {
           : undefined,
     },
     dbPath: typeof cfg.dbPath === "string" ? cfg.dbPath : undefined,
+    backend:
+      cfg.backend === "auto" ||
+      cfg.backend === "lancedb" ||
+      cfg.backend === "sqlite" ||
+      cfg.backend === "fallback"
+        ? cfg.backend
+        : undefined,
     autoCapture: cfg.autoCapture !== false,
     // Default OFF: only enable when explicitly set to true.
     autoRecall: cfg.autoRecall === true,
